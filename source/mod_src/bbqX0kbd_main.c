@@ -60,7 +60,6 @@ static unsigned short bbqX0kbd_get_num_lock_keycode(unsigned short keycode)
 
 /*
  * FUNCIÓN: Traduce la letra presionada junto a SYM al símbolo exacto del layout US.
- * Retorna el Keycode y modifica force_shift si el símbolo requiere Shift.
  */
 static unsigned short bbqX0kbd_get_sym_keycode(unsigned short keycode, int *force_shift)
 {
@@ -163,22 +162,141 @@ static void bbqX0kbd_set_brightness(struct bbqX0kbd_data *bbqX0kbd_data, unsigne
 }
 
 /*
- * FUNCIÓN: Intercepta y traduce los símbolos antes de enviarlos al sistema.
+ * FUNCIÓN: Intercepta y traduce los símbolos y botones antes de enviarlos al sistema.
  */
 static void bbqX0kbd_report_key(struct bbqX0kbd_data *bbqX0kbd_data, uint8_t scancode, unsigned short keycode, int pressed)
 {
 	int shift = 0;
 	struct input_dev *input_dev = bbqX0kbd_data->input_dev;
 
+	/* --- INICIO: Modificación de teclas al lado del touchpad --- */
+	if (scancode == 0x06 || scancode == 0x11 || scancode == 0x07 || scancode == 0x12) {
+		
+		// NUEVA COMBINACIÓN: ALT + SHIFT + BOTONES -> Ctrl+Alt+F1..F4
+		if ((bbqX0kbd_data->modifier_keys_status & (LEFT_ALT_BIT | RIGHT_ALT_BIT)) &&
+		    (bbqX0kbd_data->modifier_keys_status & (LEFT_SHIFT_BIT | RIGHT_SHIFT_BIT))) {
+			
+			if (pressed) {
+				// "Soltamos" Alt y Shift temporalmente para que el sistema no se confunda
+				if (bbqX0kbd_data->modifier_keys_status & LEFT_ALT_BIT) input_report_key(input_dev, KEY_LEFTALT, 0);
+				if (bbqX0kbd_data->modifier_keys_status & RIGHT_ALT_BIT) input_report_key(input_dev, KEY_RIGHTALT, 0);
+				if (bbqX0kbd_data->modifier_keys_status & LEFT_SHIFT_BIT) input_report_key(input_dev, KEY_LEFTSHIFT, 0);
+				if (bbqX0kbd_data->modifier_keys_status & RIGHT_SHIFT_BIT) input_report_key(input_dev, KEY_RIGHTSHIFT, 0);
+
+				// Presionamos Ctrl + Alt
+				input_report_key(input_dev, KEY_LEFTCTRL, 1);
+				input_report_key(input_dev, KEY_LEFTALT, 1);
+				
+				// Presionamos la F correspondiente
+				if (scancode == 0x06) input_report_key(input_dev, KEY_F1, 1);
+				else if (scancode == 0x11) input_report_key(input_dev, KEY_F2, 1);
+				else if (scancode == 0x07) input_report_key(input_dev, KEY_F3, 1);
+				else if (scancode == 0x12) input_report_key(input_dev, KEY_F4, 1);
+
+			} else {
+				// Soltamos la F correspondiente
+				if (scancode == 0x06) input_report_key(input_dev, KEY_F1, 0);
+				else if (scancode == 0x11) input_report_key(input_dev, KEY_F2, 0);
+				else if (scancode == 0x07) input_report_key(input_dev, KEY_F3, 0);
+				else if (scancode == 0x12) input_report_key(input_dev, KEY_F4, 0);
+
+				// Soltamos Ctrl + Alt
+				input_report_key(input_dev, KEY_LEFTALT, 0);
+				input_report_key(input_dev, KEY_LEFTCTRL, 0);
+
+				// Restauramos el Alt y Shift físicos si el usuario aún los tiene presionados
+				if (bbqX0kbd_data->modifier_keys_status & LEFT_ALT_BIT) input_report_key(input_dev, KEY_LEFTALT, 1);
+				if (bbqX0kbd_data->modifier_keys_status & RIGHT_ALT_BIT) input_report_key(input_dev, KEY_RIGHTALT, 1);
+				if (bbqX0kbd_data->modifier_keys_status & LEFT_SHIFT_BIT) input_report_key(input_dev, KEY_LEFTSHIFT, 1);
+				if (bbqX0kbd_data->modifier_keys_status & RIGHT_SHIFT_BIT) input_report_key(input_dev, KEY_RIGHTSHIFT, 1);
+			}
+			input_sync(input_dev);
+			return;
+		}
+
+		// SI SE PRESIONA SYM (RTALT) JUNTO AL BOTÓN
+		if (bbqX0kbd_data->modifier_keys_status & RIGHT_ALT_BIT) {
+			// Soltamos el Alt virtualmente para que no interfiera
+			if (pressed) input_report_key(input_dev, KEY_RIGHTALT, 0);
+
+			if (scancode == 0x06) { // Botón izquierdo exterior -> TAB
+				input_report_key(input_dev, KEY_TAB, pressed);
+			} else if (scancode == 0x11) { // Botón izquierdo interior -> Ctrl + Shift + V (Pegar)
+				if (pressed) {
+					input_report_key(input_dev, KEY_LEFTCTRL, 1);
+					input_report_key(input_dev, KEY_LEFTSHIFT, 1);
+					input_report_key(input_dev, KEY_V, 1);
+				} else {
+					input_report_key(input_dev, KEY_V, 0);
+					input_report_key(input_dev, KEY_LEFTSHIFT, 0);
+					input_report_key(input_dev, KEY_LEFTCTRL, 0);
+				}
+			} else if (scancode == 0x07) { // Botón derecho interior -> Ctrl + K (Limpiar terminal)
+				if (pressed) {
+					input_report_key(input_dev, KEY_LEFTCTRL, 1);
+					input_report_key(input_dev, KEY_K, 1);
+				} else {
+					input_report_key(input_dev, KEY_K, 0);
+					input_report_key(input_dev, KEY_LEFTCTRL, 0);
+				}
+			} else if (scancode == 0x12) { // Botón derecho exterior -> Ctrl + X (Cortar)
+				if (pressed) {
+					input_report_key(input_dev, KEY_LEFTCTRL, 1);
+					input_report_key(input_dev, KEY_X, 1);
+				} else {
+					input_report_key(input_dev, KEY_X, 0);
+					input_report_key(input_dev, KEY_LEFTCTRL, 0);
+				}
+			}
+			input_sync(input_dev);
+			return;
+		}
+		
+		// MODO NORMAL (SIN SYM, SIN ALT+SHIFT)
+		if (scancode == 0x06) { // Botón izquierdo exterior -> Ctrl + -
+			if (pressed) {
+				input_report_key(input_dev, KEY_LEFTCTRL, 1);
+				input_report_key(input_dev, KEY_MINUS, 1);
+			} else {
+				input_report_key(input_dev, KEY_MINUS, 0);
+				input_report_key(input_dev, KEY_LEFTCTRL, 0);
+			}
+			input_sync(input_dev);
+			return;
+		} else if (scancode == 0x11) { // Botón izquierdo interior -> Ctrl + C
+			if (pressed) {
+				input_report_key(input_dev, KEY_LEFTCTRL, 1);
+				input_report_key(input_dev, KEY_C, 1);
+			} else {
+				input_report_key(input_dev, KEY_C, 0);
+				input_report_key(input_dev, KEY_LEFTCTRL, 0);
+			}
+			input_sync(input_dev);
+			return;
+		} else if (scancode == 0x07) { // Botón derecho interior -> F11
+			input_report_key(input_dev, KEY_F11, pressed);
+			input_sync(input_dev);
+			return;
+		} else if (scancode == 0x12) { // Botón derecho exterior -> Ctrl + +
+			if (pressed) {
+				input_report_key(input_dev, KEY_LEFTCTRL, 1);
+				input_report_key(input_dev, KEY_LEFTSHIFT, 1);
+				input_report_key(input_dev, KEY_EQUAL, 1);
+			} else {
+				input_report_key(input_dev, KEY_EQUAL, 0);
+				input_report_key(input_dev, KEY_LEFTSHIFT, 0);
+				input_report_key(input_dev, KEY_LEFTCTRL, 0);
+			}
+			input_sync(input_dev);
+			return;
+		}
+	}
+	/* --- FIN: Modificación de teclas al lado del touchpad --- */
+
 	if (bbqX0kbd_data->modifier_keys_status & RIGHT_ALT_BIT) {
-		// Se está presionando SYM. Traducimos la letra al símbolo correspondiente.
 		keycode = bbqX0kbd_get_sym_keycode(keycode, &shift);
-		
-		// "Soltamos" la tecla Alt en el sistema para que no interfiera con la escritura del símbolo.
 		input_report_key(input_dev, KEY_RIGHTALT, 0);
-		
 	} else if (bbqX0kbd_data->modifier_keys_status & LEFT_ALT_BIT) {
-		// Si el firmware ya envía el ASCII correcto con LFTALT, lo procesamos aquí.
 		switch (scancode) {
 		case '!': case '@': case '#': case '$': case '%':
 		case '^': case '&': case '*': case '(': case ')':
@@ -195,12 +313,10 @@ static void bbqX0kbd_report_key(struct bbqX0kbd_data *bbqX0kbd_data, uint8_t sca
 		}
 	}
 
-	// Si el símbolo requiere Shift, lo enviamos
 	if (shift) {
 		input_report_key(input_dev, KEY_LEFTSHIFT, pressed);
 	}
 	
-	// Enviamos la tecla final
 	input_report_key(input_dev, keycode, pressed);
 }
 
@@ -460,12 +576,17 @@ static int bbqX0kbd_probe(struct i2c_client *client)
 	int returnValue;
 	int i;
 	uint8_t registerValue = 0x00;
+	uint8_t count;
+	uint8_t fifoData[2];
+
+	dev_info(dev, "Iniciando driver BBQ20KBD con limpieza profunda\n");
 
 	bbqX0kbd_data = devm_kzalloc(dev, sizeof(*bbqX0kbd_data), GFP_KERNEL);
 	if (!bbqX0kbd_data) return -ENOMEM;
 	bbqX0kbd_data->i2c_client = client;
 	memcpy(bbqX0kbd_data->keycode, keycodes, sizeof(bbqX0kbd_data->keycode));
 
+	// 1. Resetear el teclado al estado de fábrica
 	returnValue = bbqX0kbd_write(client, BBQX0KBD_I2C_ADDRESS, REG_RST, &registerValue, sizeof(uint8_t));
 	if (returnValue) return -ENODEV;
 	msleep(400);
@@ -483,6 +604,22 @@ static int bbqX0kbd_probe(struct i2c_client *client)
 	returnValue = bbqX0kbd_write(client, BBQX0KBD_I2C_ADDRESS, REG_CF2, &registerValue, sizeof(uint8_t));
 	if (returnValue != 0) return -ENODEV;
 #endif
+
+	// 2. Limpiar el búfer FIFO por si quedaron teclas presionadas antes del reinicio
+	returnValue = bbqX0kbd_read(client, BBQX0KBD_I2C_ADDRESS, REG_KEY, &count, sizeof(uint8_t));
+	if (returnValue == 0) {
+		count = count & REG_KEY_KEYCOUNT_MASK;
+		while (count) {
+			bbqX0kbd_read(client, BBQX0KBD_I2C_ADDRESS, REG_FIF, fifoData, 2*sizeof(uint8_t));
+			--count;
+		}
+	}
+	registerValue = 0x00;
+	bbqX0kbd_write(client, BBQX0KBD_I2C_ADDRESS, REG_INT, &registerValue, sizeof(uint8_t));
+
+	// 3. Asegurar que los estados internos del driver inicien limpios
+	bbqX0kbd_data->modifier_keys_status = 0x00;
+	bbqX0kbd_data->lockStatus = 0x00;
 
 #if (BBQX0KBD_INT == BBQX0KBD_NO_INT)
 	if (BBQX0KBD_POLL_PERIOD < BBQX0KBD_MINIMUM_WORK_RATE || BBQX0KBD_POLL_PERIOD > BBQX0KBD_MAXIMUM_WORK_RATE)
@@ -508,16 +645,37 @@ static int bbqX0kbd_probe(struct i2c_client *client)
 		__set_bit(bbqX0kbd_data->keycode[i], input->keybit);
 
 	__clear_bit(KEY_RESERVED, input->keybit);
+	
+	// Declaramos explícitamente las teclas que vamos a enviar desde los botones extra
+	__set_bit(KEY_LEFTCTRL, input->keybit);
+	__set_bit(KEY_LEFTSHIFT, input->keybit);
+	__set_bit(KEY_MINUS, input->keybit);
+	__set_bit(KEY_EQUAL, input->keybit);
+	__set_bit(KEY_C, input->keybit);
+	__set_bit(KEY_F11, input->keybit);
+	__set_bit(KEY_TAB, input->keybit);
+	__set_bit(KEY_V, input->keybit);
+	__set_bit(KEY_K, input->keybit);
+	__set_bit(KEY_X, input->keybit);
+	
+	// Declaramos F1-F4 para la combinación Alt+Shift
+	__set_bit(KEY_F1, input->keybit);
+	__set_bit(KEY_F2, input->keybit);
+	__set_bit(KEY_F3, input->keybit);
+	__set_bit(KEY_F4, input->keybit);
+
 	__set_bit(EV_REP, input->evbit);
 	__set_bit(EV_KEY, input->evbit);
+	__set_bit(EV_LED, input->evbit); // <-- Añadido soporte para LEDs
 	input_set_capability(input, EV_MSC, MSC_SCAN);
+	input_set_capability(input, EV_LED, LED_CAPSL); // <-- Declaramos LED de CapsLock
+	input_set_capability(input, EV_LED, LED_NUML);  // <-- Declaramos LED de NumLock
+
 #if (BBQX0KBD_TYPE == BBQ20KBD_PMOD && BBQ20KBD_TRACKPAD_USE == BBQ20KBD_TRACKPAD_AS_MOUSE)
 	input_set_capability(input, EV_REL, REL_X);
 	input_set_capability(input, EV_REL, REL_Y);
 #endif
 
-	bbqX0kbd_data->modifier_keys_status = 0x00;
-	bbqX0kbd_data->lockStatus = 0x00;
 #if (BBQX0KBD_TYPE == BBQ10KBD_FEATHERWING)
 	bbqX0kbd_data->screenBrightness = 0xFF;
 	bbqX0kbd_data->lastScreenBrightness = bbqX0kbd_data->screenBrightness;
@@ -541,6 +699,22 @@ static int bbqX0kbd_probe(struct i2c_client *client)
 #endif
 	returnValue = input_register_device(input);
 	if (returnValue != 0) return returnValue;
+
+	// 4. Forzar la limpieza profunda: Apagar LEDs del sistema operativo
+	input_event(input, EV_LED, LED_CAPSL, 0);
+	input_event(input, EV_LED, LED_NUML, 0);
+	input_sync(input);
+
+	// 5. Enviar ceros a los modificadores para limpiar estados
+	input_report_key(input, KEY_LEFTSHIFT, 0);
+	input_report_key(input, KEY_RIGHTSHIFT, 0);
+	input_report_key(input, KEY_LEFTCTRL, 0);
+	input_report_key(input, KEY_RIGHTCTRL, 0);
+	input_report_key(input, KEY_LEFTALT, 0);
+	input_report_key(input, KEY_RIGHTALT, 0);
+	input_sync(input);
+
+	dev_info(dev, "Limpieza completada. Teclado en modo normal.\n");
 
 	return 0;
 }
