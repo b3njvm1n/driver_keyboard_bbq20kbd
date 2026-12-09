@@ -107,20 +107,31 @@ static unsigned short keycodes[NUM_KEYCODES] = {
 	['7'] = KEY_7,
 	['8'] = KEY_8,
 	['9'] = KEY_9,
-	['a'] = KEY_VOLUMEDOWN,
-	['b'] = KEY_VOLUMEUP,
-	['c'] = KEY_MUTE,
-	['d'] = KEY_TAB,
-	['e'] = KEY_DELETE,
-	['f'] = KEY_ESC,
-	['='] = KEY_EQUAL,
-	['g'] = BTN_LEFT,
-	['h'] = BTN_RIGHT,
-	['i'] = KEY_UP,
-	['j'] = KEY_DOWN,
-	['k'] = KEY_LEFT,
-	['l'] = KEY_RIGHT,
-	['m'] = KEY_HOME,
+
+	/* 
+	 * CAPA OCULTA (Shift + Shift) - MODO GAMER (WASD)
+	 */
+	['w'] = KEY_UP,           // W = Flecha Arriba
+	['a'] = KEY_LEFT,         // A = Flecha Izquierda (Antes VolumeDown)
+	['s'] = KEY_DOWN,         // S = Flecha Abajo
+	['d'] = KEY_RIGHT,        // D = Flecha Derecha (Antes Tab)
+
+	['g'] = BTN_LEFT,         // G = Clic Izquierdo
+	['h'] = BTN_RIGHT,        // H = Clic Derecho
+
+	// Navegación secundaria (IJKL) y teclas desplazadas
+	['i'] = KEY_UP,           // I = Flecha Arriba alternativa
+	['j'] = KEY_DOWN,         // J = Flecha Abajo alternativa
+	['k'] = KEY_VOLUMEDOWN,   // K = Bajar Volumen (Desplazado de la 'A')
+	['l'] = KEY_TAB,          // L = Tabulador (Desplazado de la 'D')
+
+	// Otras funciones desplazadas a la zona derecha del teclado
+	['u'] = KEY_VOLUMEUP,     // U = Subir Volumen (Desplazado de la 'B')
+	['y'] = KEY_MUTE,         // Y = Silenciar (Desplazado de la 'C')
+	['t'] = KEY_DELETE,       // T = Borrar / Delete (Desplazado de la 'E')
+	['r'] = KEY_ESC,          // R = Escape (Desplazado de la 'F')
+	['o'] = KEY_HOME,         // O = Inicio / Home (Desplazado de la 'M')
+	['p'] = KEY_EQUAL,        // P = Igual (Desplazado de '=')
 
 	/* 
 	 * SÍMBOLOS ASCII ENVIADOS POR EL FIRMWARE AL USAR "SYM" O "LFTALT"
@@ -149,7 +160,7 @@ static unsigned short keycodes[NUM_KEYCODES] = {
 	[0x3F] = KEY_SLASH,      // ?
 	[0x40] = KEY_2,          // @
 	[0x5B] = KEY_LEFTBRACE,  // [
-	[0x5C] = KEY_BACKSLASH,  // \
+	[0x5C] = KEY_BACKSLASH,  // backslash
 	[0x5D] = KEY_RIGHTBRACE, // ]
 	[0x5E] = KEY_6,          // ^
 	[0x5F] = KEY_MINUS,      // _
